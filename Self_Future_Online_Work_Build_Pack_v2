@@ -1,0 +1,929 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+void main() => runApp(const SelfFutureApp());
+
+const navy = Color(0xFF123B67);
+const blue = Color(0xFF1769AA);
+const pale = Color(0xFFF2F7FC);
+const String telegramAdminUrl = 'https://t.me/SelfAdminAnik';
+
+Future<void> openTelegramHelpCenter(BuildContext context) async {
+  try {
+    final Uri uri = Uri.parse(telegramAdminUrl);
+    final bool launched =
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'টেলিগ্রাম হেল্প সেন্টার ওপেন করা যাচ্ছে না: t.me/SelfAdminAnik'),
+        ),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('লিঙ্ক ওপেন করতে সমস্যা হয়েছে। পরে আবার চেষ্টা করুন।'),
+        ),
+      );
+    }
+  }
+}
+
+class SelfFutureApp extends StatelessWidget {
+  const SelfFutureApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Self Future Online Work',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: blue),
+          scaffoldBackgroundColor: pale,
+          appBarTheme: const AppBarTheme(
+            backgroundColor: navy,
+            foregroundColor: Colors.white,
+          ),
+          useMaterial3: true,
+        ),
+        home: const HomeShell(),
+      );
+}
+
+class TxnRecord {
+  final String title;
+  final double amount;
+  final String status;
+  const TxnRecord({
+    required this.title,
+    required this.amount,
+    required this.status,
+  });
+}
+
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int index = 0;
+  double balance = 0.00;
+  String activePackage = 'Free';
+  final List<TxnRecord> transactions = [];
+
+  void _onTaskCompleted(String taskTitle, double reward) {
+    setState(() {
+      balance += reward;
+      transactions.insert(
+        0,
+        TxnRecord(
+          title: '$taskTitle (জমা হয়েছে)',
+          amount: reward,
+          status: 'সম্পন্ন',
+        ),
+      );
+    });
+  }
+
+  void _onSelectPackage(String pkgName) {
+    setState(() => activePackage = pkgName);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$pkgName প্যাকেজ নির্বাচিত হয়েছে।')),
+    );
+  }
+
+  void _onWithdrawSubmit(String method, String account, double amount) {
+    if (amount > balance) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('পর্যাপ্ত ব্যালেন্স নেই। আগে কাজ সম্পন্ন করুন।'),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      balance -= amount;
+      transactions.insert(
+        0,
+        TxnRecord(
+          title: '$method উত্তোলন ($account)',
+          amount: -amount,
+          status: 'পেন্ডিং',
+        ),
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('৳${amount.toStringAsFixed(0)} উত্তোলনের আবেদন জমা হয়েছে।'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      DashboardPage(
+        balance: balance,
+        onNavigateTab: (tabIndex) => setState(() => index = tabIndex),
+      ),
+      TasksPage(onTaskCompleted: _onTaskCompleted),
+      PackagesPage(
+        activePackage: activePackage,
+        onSelectPackage: _onSelectPackage,
+      ),
+      WalletPage(
+        balance: balance,
+        transactions: transactions,
+        onWithdrawSubmit: _onWithdrawSubmit,
+      ),
+      ProfilePage(
+        completedCount: transactions.where((t) => t.amount > 0).length,
+        activePackage: activePackage,
+      ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'SELF FUTURE',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            Text(
+              'ONLINE WORK',
+              style: TextStyle(fontSize: 11, letterSpacing: 2),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'হেল্প সেন্টার (Telegram)',
+            icon: const Icon(Icons.support_agent),
+            onPressed: () => openTelegramHelpCenter(context),
+          ),
+        ],
+      ),
+      body: pages[index],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: (v) => setState(() => index = v),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'হোম'),
+          NavigationDestination(icon: Icon(Icons.task_alt), label: 'কাজ'),
+          NavigationDestination(
+            icon: Icon(Icons.workspace_premium_outlined),
+            label: 'প্যাকেজ',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            label: 'ওয়ালেট',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'প্রোফাইল',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DashboardPage extends StatelessWidget {
+  final double balance;
+  final ValueChanged<int> onNavigateTab;
+  const DashboardPage({
+    required this.balance,
+    required this.onNavigateTab,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'স্বাগতম 👋',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [navy, blue]),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'উত্তোলনযোগ্য ব্যালেন্স',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '৳ ${balance.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const Text(
+                  'কাজ সম্পন্ন করলে ব্যালেন্স আপডেট হবে',
+                  style: TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          const SectionTitle('দ্রুত সেবা'),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.7,
+            children: [
+              QuickTile(
+                icon: Icons.task_alt,
+                title: 'ফ্রি কাজ',
+                subtitle: 'কাজ খুঁজুন',
+                onTap: () => onNavigateTab(1),
+              ),
+              QuickTile(
+                icon: Icons.card_giftcard,
+                title: 'প্যাকেজ',
+                subtitle: 'ডিজিটাল সেবা',
+                onTap: () => onNavigateTab(2),
+              ),
+              QuickTile(
+                icon: Icons.account_balance_wallet,
+                title: 'ওয়ালেট',
+                subtitle: 'লেনদেন দেখুন',
+                onTap: () => onNavigateTab(3),
+              ),
+              QuickTile(
+                icon: Icons.support_agent,
+                title: 'হেল্প সেন্টার',
+                subtitle: 'Telegram এডমিন',
+                onTap: () => openTelegramHelpCenter(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const SectionTitle('শুরু করার আগে'),
+          const InfoCard(
+            text:
+                'কাজের পারিশ্রমিক কাজ যাচাই ও অনুমোদনের পর যোগ হবে। প্যাকেজ কেনা থেকে নিশ্চিত আয় হয় না।',
+          ),
+        ],
+      );
+}
+
+class TasksPage extends StatelessWidget {
+  final void Function(String title, double reward) onTaskCompleted;
+  const TasksPage({required this.onTaskCompleted, super.key});
+
+  Future<void> _openTaskDetail(
+    BuildContext context, {
+    required String title,
+    required String detail,
+    required String instruction,
+    required double reward,
+  }) async {
+    final bool? done = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TaskDetailPage(
+          title: title,
+          detail: detail,
+          instruction: instruction,
+          reward: reward,
+        ),
+      ),
+    );
+    if (done == true && context.mounted) {
+      onTaskCompleted(title, reward);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content:
+              Text('অভিনন্দন! ৳${reward.toStringAsFixed(0)} ব্যালেন্সে যোগ হয়েছে।'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SectionTitle('কাজের তালিকা'),
+          TaskCard(
+            title: 'বাংলা টাইপিং',
+            detail: 'নির্দেশনা অনুযায়ী লেখা টাইপ করুন',
+            tag: 'ফ্রি কাজ • ৳২০',
+            onTap: () => _openTaskDetail(
+              context,
+              title: 'বাংলা টাইপিং',
+              detail: 'নির্দেশনা অনুযায়ী লেখা টাইপ করুন',
+              instruction:
+                  'নিচের বাক্যটি নির্ভুলভাবে টাইপ করে জমা দিন:\n"স্বনির্ভর ভবিষ্যৎ গড়তে নিয়মিত দক্ষতা অর্জন ও সঠিক অনুশীলন প্রয়োজন।"',
+              reward: 20,
+            ),
+          ),
+          TaskCard(
+            title: 'ডাটা এন্ট্রি',
+            detail: 'প্রদত্ত তথ্য নির্ভুলভাবে সাজান',
+            tag: 'ফ্রি কাজ • ৳৩০',
+            onTap: () => _openTaskDetail(
+              context,
+              title: 'ডাটা এন্ট্রি',
+              detail: 'প্রদত্ত তথ্য নির্ভুলভাবে সাজান',
+              instruction:
+                  'তথ্যগুলো সাজিয়ে লিখুন:\nনাম: Rahim Uddin | জেলা: Mymensingh | পেশা: Freelancer',
+              reward: 30,
+            ),
+          ),
+          TaskCard(
+            title: 'ডিজিটাল কনটেন্ট',
+            detail: 'কনটেন্ট তৈরি ও জমা দিন',
+            tag: 'প্রজেক্ট • ৳৫০',
+            onTap: () => _openTaskDetail(
+              context,
+              title: 'ডিজিটাল কনটেন্ট',
+              detail: 'কনটেন্ট তৈরি ও জমা দিন',
+              instruction:
+                  'অনলাইন কাজের গুরুত্ব সম্পর্কে ২-৩ লাইনের একটি সংক্ষিপ্ত অনুচ্ছেদ লিখে জমা দিন।',
+              reward: 50,
+            ),
+          ),
+          const InfoCard(
+            text:
+                'প্রতিটি কাজের পারিশ্রমিক ও সময়সীমা জমা দেওয়ার আগে দেখানো হবে।',
+          ),
+        ],
+      );
+}
+
+class TaskDetailPage extends StatefulWidget {
+  final String title, detail, instruction;
+  final double reward;
+  const TaskDetailPage({
+    required this.title,
+    required this.detail,
+    required this.instruction,
+    required this.reward,
+    super.key,
+  });
+
+  @override
+  State<TaskDetailPage> createState() => _TaskDetailPageState();
+}
+
+class _TaskDetailPageState extends State<TaskDetailPage> {
+  final TextEditingController _inputController = TextEditingController();
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_inputController.text.trim().length < 5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('অনুগ্রহ করে নির্দেশনা অনুযায়ী কাজটি লিখে জমা দিন।'),
+        ),
+      );
+      return;
+    }
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            InfoCard(
+              text:
+                  '${widget.detail}\nপারিশ্রমিক: ৳${widget.reward.toStringAsFixed(0)}',
+            ),
+            const SizedBox(height: 12),
+            const SectionTitle('কাজের নির্দেশনা'),
+            InfoCard(text: widget.instruction),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _inputController,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'আপনার কাজ এখানে লিখুন',
+                border: OutlineInputBorder(),
+                filled: true,
+                fillColor: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _submit,
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('কাজ জমা দিন'),
+            ),
+          ],
+        ),
+      );
+}
+
+class PackagesPage extends StatelessWidget {
+  final String activePackage;
+  final ValueChanged<String> onSelectPackage;
+  const PackagesPage({
+    required this.activePackage,
+    required this.onSelectPackage,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SectionTitle('প্রশিক্ষণ ও ডিজিটাল সেবা'),
+          PackageCard(
+            name: 'Free',
+            price: '৳০',
+            detail: 'বেসিক টাস্ক ও প্রাথমিক প্রশিক্ষণ',
+            isSelected: activePackage == 'Free',
+            onTap: () => onSelectPackage('Free'),
+          ),
+          PackageCard(
+            name: 'Starter',
+            price: '৳১৯৯',
+            detail: 'বেসিক ডিজিটাল প্রশিক্ষণ ও প্র্যাকটিস ফাইল',
+            isSelected: activePackage == 'Starter',
+            onTap: () => onSelectPackage('Starter'),
+          ),
+          PackageCard(
+            name: 'Standard',
+            price: '৳৪৯৯',
+            detail: 'গ্রাফিক ডিজাইন ও কনটেন্ট প্রশিক্ষণ',
+            isSelected: activePackage == 'Standard',
+            onTap: () => onSelectPackage('Standard'),
+          ),
+          PackageCard(
+            name: 'Premium',
+            price: '৳৯৯৯',
+            detail: 'ভিডিও এডিটিং ও ডিজিটাল মার্কেটিং প্রশিক্ষণ',
+            isSelected: activePackage == 'Premium',
+            onTap: () => onSelectPackage('Premium'),
+          ),
+          const InfoCard(
+            text:
+                'প্যাকেজের মূল্য প্রশিক্ষণ ও সেবার জন্য। কোনো নিশ্চিত আয় বা বিনিয়োগের রিটার্ন নেই।',
+          ),
+        ],
+      );
+}
+
+class WalletPage extends StatelessWidget {
+  final double balance;
+  final List<TxnRecord> transactions;
+  final void Function(String method, String account, double amount)
+      onWithdrawSubmit;
+
+  const WalletPage({
+    required this.balance,
+    required this.transactions,
+    required this.onWithdrawSubmit,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SectionTitle('আমার ওয়ালেট'),
+          InfoCard(
+            text:
+                'বর্তমান ব্যালেন্স: ৳${balance.toStringAsFixed(2)}\nসর্বনিম্ন উত্তোলনযোগ্য পরিমাণ ৳১০০।',
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () async {
+              final result = await Navigator.push<Map<String, dynamic>>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WithdrawPage(currentBalance: balance),
+                ),
+              );
+              if (result != null) {
+                onWithdrawSubmit(
+                  result['method'] as String,
+                  result['account'] as String,
+                  result['amount'] as double,
+                );
+              }
+            },
+            icon: const Icon(Icons.payments_outlined),
+            label: const Text('টাকা উত্তোলনের আবেদন'),
+          ),
+          const SizedBox(height: 16),
+          const SectionTitle('লেনদেনের ইতিহাস'),
+          if (transactions.isEmpty)
+            const InfoCard(
+              text:
+                  'এখনো কোনো লেনদেন নেই। কাজ সম্পন্ন করলে এখানে দেখা যাবে।',
+            )
+          else
+            ...transactions.map(
+              (tx) => Card(
+                color: Colors.white,
+                child: ListTile(
+                  leading: Icon(
+                    tx.amount >= 0
+                        ? Icons.arrow_downward
+                        : Icons.arrow_upward,
+                    color: tx.amount >= 0 ? Colors.green : Colors.orange,
+                  ),
+                  title: Text(
+                    tx.title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(tx.status),
+                  trailing: Text(
+                    '${tx.amount >= 0 ? '+' : ''}৳${tx.amount.toStringAsFixed(0)}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: tx.amount >= 0 ? Colors.green : Colors.redAccent,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+}
+
+class WithdrawPage extends StatefulWidget {
+  final double currentBalance;
+  const WithdrawPage({required this.currentBalance, super.key});
+  @override
+  State<WithdrawPage> createState() => _WithdrawPageState();
+}
+
+class _WithdrawPageState extends State<WithdrawPage> {
+  String method = 'বিকাশ';
+  final amount = TextEditingController();
+  final number = TextEditingController();
+
+  @override
+  void dispose() {
+    amount.dispose();
+    number.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('উত্তোলনের আবেদন')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            InfoCard(
+              text:
+                  'উত্তোলনযোগ্য ব্যালেন্স: ৳${widget.currentBalance.toStringAsFixed(2)}\nসর্বনিম্ন উত্তোলন ৳১০০।',
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: method,
+              decoration: const InputDecoration(
+                labelText: 'পেমেন্ট পদ্ধতি',
+                border: OutlineInputBorder(),
+              ),
+              items: ['বিকাশ', 'নগদ', 'রকেট']
+                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                  .toList(),
+              onChanged: (v) => setState(() => method = v ?? 'বিকাশ'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: number,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'মোবাইল/অ্যাকাউন্ট নম্বর',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'পরিমাণ (৳)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () {
+                final value = double.tryParse(amount.text.trim());
+                final messenger = ScaffoldMessenger.of(context);
+                if (value == null ||
+                    value < 100 ||
+                    number.text.trim().length < 11) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'সঠিক ১১ সংখ্যার নম্বর ও কমপক্ষে ৳১০০ লিখুন।',
+                      ),
+                    ),
+                  );
+                } else if (value > widget.currentBalance) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('আপনার ব্যালেন্স পর্যাপ্ত নয়।'),
+                    ),
+                  );
+                } else {
+                  Navigator.pop(context, {
+                    'method': method,
+                    'account': number.text.trim(),
+                    'amount': value,
+                  });
+                }
+              },
+              child: const Text('আবেদন জমা দিন'),
+            ),
+          ],
+        ),
+      );
+}
+
+class ProfilePage extends StatelessWidget {
+  final int completedCount;
+  final String activePackage;
+  const ProfilePage({
+    required this.completedCount,
+    required this.activePackage,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SectionTitle('আমার প্রোফাইল'),
+          InfoCard(
+            text:
+                'নাম: Self Future Member\nসক্রিয় প্যাকেজ: $activePackage\nসম্পন্ন কাজ: $completedCount টি',
+          ),
+          const SizedBox(height: 14),
+          const SectionTitle('হেল্প সেন্টার ও সাপোর্ট'),
+          Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.support_agent, color: blue, size: 26),
+                      SizedBox(width: 8),
+                      Text(
+                        'টেলিগ্রাম এডমিন সাপোর্ট',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: navy,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'যেকোনো সহায়তা, কাজ যাচাই বা পেমেন্ট সংক্রান্ত তথ্যের জন্য সরাসরি টেলিগ্রাম এডমিনের সাথে যোগাযোগ করুন:',
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Telegram: t.me/SelfAdminAnik',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0088CC),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF0088CC),
+                      ),
+                      onPressed: () => openTelegramHelpCenter(context),
+                      icon: const Icon(Icons.send),
+                      label: const Text('হেল্প সেন্টারে মেসেজ দিন (Telegram)'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            color: Colors.white,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.support_agent, color: blue),
+                  title: const Text('হেল্প সেন্টার (t.me/SelfAdminAnik)'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => openTelegramHelpCenter(context),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined, color: blue),
+                  title: const Text('গোপনীয়তা নীতি ও শর্তাবলি'),
+                  onTap: () => showDialog(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: const Text('গোপনীয়তা নীতি ও শর্তাবলি'),
+                      content: const Text(
+                        'কাজের পারিশ্রমিক যাচাই ও অনুমোদনের পর যোগ হবে। যেকোনো সহায়তার জন্য হেল্প সেন্টারে (t.me/SelfAdminAnik) যোগাযোগ করুন।',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('ঠিক আছে'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
+class SectionTitle extends StatelessWidget {
+  final String text;
+  const SectionTitle(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: navy,
+          ),
+        ),
+      );
+}
+
+class QuickTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const QuickTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: blue, size: 28),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      subtitle,
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class InfoCard extends StatelessWidget {
+  final String text;
+  const InfoCard({required this.text, super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(text, style: const TextStyle(height: 1.5)),
+      );
+}
+
+class TaskCard extends StatelessWidget {
+  final String title, detail, tag;
+  final VoidCallback onTap;
+  const TaskCard({
+    required this.title,
+    required this.detail,
+    required this.tag,
+    required this.onTap,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext context) => Card(
+        color: Colors.white,
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: pale,
+            child: Icon(Icons.assignment_outlined, color: blue),
+          ),
+          title:
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text('$detail\n$tag'),
+          isThreeLine: true,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+      );
+}
+
+class PackageCard extends StatelessWidget {
+  final String name, price, detail;
+  final bool isSelected;
+  final VoidCallback onTap;
+  const PackageCard({
+    required this.name,
+    required this.price,
+    required this.detail,
+    required this.isSelected,
+    required this.onTap,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext context) => Card(
+        color: Colors.white,
+        child: ListTile(
+          onTap: onTap,
+          title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(detail),
+          trailing: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                price,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: blue,
+                  fontSize: 16,
+                ),
+              ),
+              if (isSelected)
+                const Text(
+                  'নির্বাচিত',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.green,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+}
